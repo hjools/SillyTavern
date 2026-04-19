@@ -2301,6 +2301,10 @@ router.post('/generate', async function (request, response) {
                 const effort = NANOGPT_REASONING_EFFORT_MAP[request.body.reasoning_effort];
                 bodyParams['reasoning'] = { effort: effort };
             }
+            if (request.body.nanogpt_provider) {
+                headers['X-Provider'] = request.body.nanogpt_provider;
+                headers['X-Billing-Mode'] = 'paygo';
+            }
 
             const isClaude = /(?:^|\/)claude[-_]/.test(request.body.model);
             if (enableSystemPromptCache && isClaude) {

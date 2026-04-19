@@ -323,6 +323,7 @@ export const settingsToUpdate = {
     electronhub_sort_models: ['#electronhub_sort_models', 'electronhub_sort_models', false, true],
     electronhub_group_models: ['#electronhub_group_models', 'electronhub_group_models', false, true],
     nanogpt_model: ['#model_nanogpt_select', 'nanogpt_model', false, true],
+    nanogpt_provider: ['#nanogpt_provider', 'nanogpt_provider', false, true],
     deepseek_model: ['#model_deepseek_select', 'deepseek_model', false, true],
     aimlapi_model: ['#model_aimlapi_select', 'aimlapi_model', false, true],
     xai_model: ['#model_xai_select', 'xai_model', false, true],
@@ -435,6 +436,7 @@ const default_settings = {
     electronhub_sort_models: 'alphabetically',
     electronhub_group_models: false,
     nanogpt_model: 'gpt-4o-mini',
+    nanogpt_provider: '',
     deepseek_model: 'deepseek-chat',
     aimlapi_model: 'chatgpt-4o-latest',
     xai_model: 'grok-3-beta',
@@ -1911,6 +1913,52 @@ function getNanoGptModelTemplate(option) {
     `));
 }
 
+/** @param {string} modelId */
+async function syncNanoGptProviderForModel(modelId) {
+    const $provider = $('#nanogpt_provider');
+    const currentProvider = oai_settings.nanogpt_provider;
+
+    $provider.empty().append($('<option>', { value: '', text: '-- Auto (platform default) --' }));
+
+    if (!modelId) {
+        return;
+    }
+
+    try {
+        const response = await fetch('/api/nanogpt/models/providers', {
+            method: 'POST',
+            headers: getRequestHeaders(),
+            body: JSON.stringify({ model: modelId }),
+        });
+
+        if (!response.ok) {
+            return;
+        }
+
+        const providers = await response.json();
+
+        if (!Array.isArray(providers) || providers.length === 0) {
+            return;
+        }
+
+        for (const provider of providers) {
+            $provider.append($('<option>', {
+                value: provider,
+                text: provider,
+                selected: provider === currentProvider,
+            }));
+        }
+
+        if (!providers.includes(currentProvider)) {
+            oai_settings.nanogpt_provider = '';
+        }
+
+        $provider.val(oai_settings.nanogpt_provider).trigger('change');
+    } catch (error) {
+        console.error('Failed to sync NanoGPT providers for model', error);
+    }
+}
+
 function calculateChutesCost() {
     if (oai_settings.chat_completion_source !== chat_completion_sources.CHUTES) {
         return;
@@ -2861,6 +2909,7 @@ export async function createGenerationParameters(settings, model, type, messages
         generate_data.min_p = Number(settings.min_p_openai);
         generate_data.repetition_penalty = Number(settings.repetition_penalty_openai);
         generate_data.top_a = Number(settings.top_a_openai);
+        generate_data.nanogpt_provider = settings.nanogpt_provider;
     }
 
     // https://platform.moonshot.ai/docs/api/chat#public-service-address
@@ -5292,6 +5341,7 @@ async function onModelChange() {
 
         console.log('NanoGPT model changed to', value);
         oai_settings.nanogpt_model = value;
+        syncNanoGptProviderForModel(value);
     }
 
     if ($(this).is('#model_deepseek_select')) {
@@ -6727,6 +6777,7 @@ export function initOpenAI() {
         saveSettingsDebounced();
     });
 
+
     $('#openrouter_middleout').on('input', function () {
         oai_settings.openrouter_middleout = String($(this).val());
         saveSettingsDebounced();
@@ -6984,6 +7035,11 @@ export function initOpenAI() {
         oai_settings.openrouter_providers = selectedProviders;
 
         updateOpenRouterProvidersWarning('#openrouter_providers_chat');
+        saveSettingsDebounced();
+    });
+
+    $('#nanogpt_provider').on('change', function () {
+        oai_settings.nanogpt_provider = String($(this).val() ?? '');
         saveSettingsDebounced();
     });
 
